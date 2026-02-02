@@ -30,37 +30,3 @@ Diese Seite ist auf GitHub Pages verfügbar:
 6. Klicke **Save**
 
 Die Seite ist nach wenigen Minuten unter `https://[DEIN-USERNAME].github.io/[REPOSITORY-NAME]/` verfügbar.
-
-### Option 2: Mit GitHub CLI
-
-```bash
-# Repository erstellen und pushen
-gh repo create SQL-Teilsprachen --public --source=. --remote=origin --push
-
-# GitHub Pages aktivieren
-gh repo edit --enable-pages --pages-branch=main --pages-path=/
-```
-
-## 🛠️ Lokale Entwicklung
-
-Einfach die `index.html` im Browser öffnen oder einen lokalen Server starten:
-
-```bash
-# Mit Python
-python3 -m http.server 8000
-
-# Mit Node.js (npx)
-npx serve
-```
-
-## 📁 Projektstruktur
-
-```
-SQL-Teilsprachen/
-├── index.html    # Hauptanwendung (single-file)
-└── README.md     # Diese Datei
-```
-
-## 📝 Lizenz
-
-Für Unterrichtszwecke erstellt.
