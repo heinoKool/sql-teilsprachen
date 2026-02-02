@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PokéSQL Trainer - Schnapp sie dir alle!</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .code-font { font-family: 'JetBrains Mono', monospace; }
+        .pixel-font { font-family: 'Press Start 2P', cursive; }
+        
+        .phase-content { display: none; animation: fadeIn 0.5s ease-in-out; }
+        .phase-content.active { display: block; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .drop-zone { min-height: 100px; transition: all 0.2s; border: 3px dashed #cbd5e1; }
+        .drop-zone.active { border-color: #ef4444; background-color: #fef2f2; transform: scale(1.02); }
+        
+        .command-chip { cursor: grab; user-select: none; transition: all 0.2s; }
+        .command-chip:active { cursor: grabbing; transform: scale(0.95); }
+        
+        /* Modal Animation */
+        .modal {
+            transition: opacity 0.25s ease;
+        }
+        body.modal-active {
+            overflow-x: hidden;
+            overflow-y: visible !important;
+        }
+        
+        /* Nav Button Hover Effects */
+        .phase-nav:not(:disabled):hover {
+            transform: scale(1.05);
+            filter: brightness(1.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Header / Progress -->
+    <header class="bg-red-600 text-white shadow-lg sticky top-0 z-50 border-b-4 border-slate-900">
+        <div class="max-w-6xl mx-auto px-4 py-4">
+            <div class="flex flex-col md:flex-row justify-between items-center mb-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 bg-white rounded-full border-4 border-slate-900 flex items-center justify-center shadow-lg">
+                        <div class="w-8 h-8 bg-red-500 rounded-t-full rounded-b-full relative overflow-hidden">
+                            <div class="absolute top-1/2 left-0 w-full h-1 bg-slate-900"></div>
+                            <div class="absolute top-1/2 left-1/2 w-3 h-3 bg-white border-2 border-slate-900 rounded-full transform -translate-x-1/2 -translate-y-1/2"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <h1 class="text-xl md:text-2xl font-bold pixel-font leading-tight">
+                            PokéSQL Trainer
+                        </h1>
+                        <p class="text-red-100 text-xs md:text-sm mt-1 font-mono">MariaDB Region</p>
+                    </div>
+                </div>
+                <div class="text-right hidden md:block bg-slate-900 px-4 py-2 rounded-lg border-2 border-white">
+                    <div id="score-display" class="text-xl font-bold text-yellow-400 pixel-font">XP: 0</div>
+                    <div class="text-xs text-slate-400 font-mono">Zeit: <span id="timer">00:00</span></div>
+                </div>
+            </div>
+
+            <!-- Progress Bar - Navigation enabled for 1, 2, 3 -->
+            <div class="flex flex-wrap justify-between items-center text-xs md:text-sm font-bold relative gap-2">
+                <div class="absolute top-1/2 left-0 w-full h-2 bg-red-800 -z-10 rounded"></div>
+                
+                <button onclick="switchPhase('inform')" id="nav-inform" class="phase-nav bg-yellow-400 text-slate-900 px-4 py-2 rounded-full border-4 border-slate-900 shadow-md transition-all z-10">1. Pokédex</button>
+                <button onclick="switchPhase('train')" id="nav-train" class="phase-nav bg-slate-700 text-slate-400 px-4 py-2 rounded-full border-4 border-slate-900 shadow-md transition-all z-10 hover:bg-slate-600 hover:text-white">2. Arena</button>
+                <button onclick="switchPhase('apply')" id="nav-apply" class="phase-nav bg-slate-700 text-slate-400 px-4 py-2 rounded-full border-4 border-slate-900 shadow-md transition-all z-10 hover:bg-slate-600 hover:text-white">3. Missionen</button>
+                <button onclick="switchPhase('cert')" id="nav-cert" class="phase-nav bg-slate-700 text-slate-400 px-4 py-2 rounded-full border-4 border-slate-900 shadow-md transition-colors cursor-not-allowed z-10 opacity-50" disabled>4. Ruhmeshalle</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-8 flex-grow w-full relative">
+
+        <!-- Info Modal -->
+        <div id="info-modal" class="modal opacity-0 pointer-events-none fixed w-full h-full top-0 left-0 flex items-center justify-center z-[100]">
+            <div class="modal-overlay absolute w-full h-full bg-slate-900 opacity-50"></div>
+            
+            <div class="modal-container bg-white w-11/12 md:max-w-2xl mx-auto rounded-xl shadow-2xl z-50 overflow-y-auto max-h-[90vh] border-4 border-slate-900 transform transition-all scale-95 duration-300">
+                
+                <!-- Modal Header -->
+                <div class="modal-content py-4 text-left px-6">
+                    <div class="flex justify-between items-center pb-3 border-b-2 border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <span id="modal-icon" class="text-3xl"></span>
+                            <div>
+                                <h3 id="modal-title" class="text-2xl font-bold text-slate-900 pixel-font">Title</h3>
+                                <p id="modal-subtitle" class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500">Subtitle</p>
+                            </div>
+                        </div>
+                        <div class="cursor-pointer z-50 p-2 bg-red-100 rounded-full hover:bg-red-200 transition-colors" onclick="closeModal()">
+                            <svg class="fill-current text-red-600" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+                                <path d="M14.53 4.53l-1.06-1.06L9 7.94 4.53 3.47 3.47 4.53 7.94 9l-4.47 4.47 1.06 1.06L9 10.06l4.47 4.47 1.06-1.06L10.06 9z"></path>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Modal Body -->
+                    <div class="my-5">
+                        <p id="modal-desc" class="text-slate-600 mb-6 font-medium leading-relaxed"></p>
+                        
+                        <h4 class="font-bold text-sm text-slate-800 uppercase mb-3 border-l-4 border-yellow-400 pl-2">Wichtige Befehle & Syntax</h4>
+                        <div id="modal-commands" class="space-y-4">
+                            <!-- Commands injected via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div class="flex justify-end pt-2">
+                        <button onclick="closeModal()" class="px-6 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 font-bold font-mono text-sm border-b-4 border-slate-950 active:border-b-0 active:translate-y-1 transition-all">Schließen</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PHASE 1: INFORMIEREN (Der Pokedex) -->
+        <div id="phase-inform" class="phase-content active">
+            <div class="bg-white rounded-2xl p-8 shadow-xl border-4 border-slate-900">
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="text-4xl">📚</span>
+                    <h2 class="text-2xl font-bold font-mono">Professor Eichs Datenbank-Wissen</h2>
+                </div>
+                
+                <p class="text-slate-600 mb-8 italic border-l-4 border-red-500 pl-4">
+                    "Hallo! Klicke auf die Kacheln unten, um mehr über die jeweilige Sprache und ihre Befehle zu lernen. Du kannst jederzeit hierher zurückkehren, um nachzuschlagen!"
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- DQL -->
+                    <div class="group cursor-pointer" onclick="openInfoModal('DQL')">
+                        <div class="relative bg-blue-50 hover:bg-blue-100 border-2 border-blue-300 p-6 rounded-xl transition-all h-full shadow-sm hover:shadow-md hover:-translate-y-1 group-hover:border-blue-500">
+                            <div class="absolute top-4 right-4 text-blue-300 group-hover:text-blue-500 transition-colors">ℹ️</div>
+                            <div class="text-4xl mb-4">🔍</div>
+                            <h3 class="font-bold text-xl text-blue-800 mb-2 pixel-font">DQL</h3>
+                            <p class="text-xs uppercase tracking-wider font-bold text-blue-500 mb-4">Data Query Language</p>
+                            <p class="text-sm text-slate-700 mb-4 font-bold">"Der Pokédex-Check"</p>
+                            <p class="text-sm text-slate-600">Daten abfragen und filtern, ohne sie zu verändern.</p>
+                        </div>
+                    </div>
+
+                    <!-- DML -->
+                    <div class="group cursor-pointer" onclick="openInfoModal('DML')">
+                        <div class="relative bg-green-50 hover:bg-green-100 border-2 border-green-300 p-6 rounded-xl transition-all h-full shadow-sm hover:shadow-md hover:-translate-y-1 group-hover:border-green-500">
+                             <div class="absolute top-4 right-4 text-green-300 group-hover:text-green-500 transition-colors">ℹ️</div>
+                            <div class="text-4xl mb-4">🍃</div>
+                            <h3 class="font-bold text-xl text-green-800 mb-2 pixel-font">DML</h3>
+                            <p class="text-xs uppercase tracking-wider font-bold text-green-500 mb-4">Data Manipulation</p>
+                            <p class="text-sm text-slate-700 mb-4 font-bold">"Das Trainer-Leben"</p>
+                            <p class="text-sm text-slate-600">Daten hinzufügen, ändern oder löschen.</p>
+                        </div>
+                    </div>
+
+                    <!-- DDL -->
+                    <div class="group cursor-pointer" onclick="openInfoModal('DDL')">
+                        <div class="relative bg-orange-50 hover:bg-orange-100 border-2 border-orange-300 p-6 rounded-xl transition-all h-full shadow-sm hover:shadow-md hover:-translate-y-1 group-hover:border-orange-500">
+                             <div class="absolute top-4 right-4 text-orange-300 group-hover:text-orange-500 transition-colors">ℹ️</div>
+                            <div class="text-4xl mb-4">🏗️</div>
+                            <h3 class="font-bold text-xl text-orange-800 mb-2 pixel-font">DDL</h3>
+                            <p class="text-xs uppercase tracking-wider font-bold text-orange-500 mb-4">Data Definition</p>
+                            <p class="text-sm text-slate-700 mb-4 font-bold">"Das PC-Lager System"</p>
+                            <p class="text-sm text-slate-600">Struktur der Datenbank bauen und verwalten.</p>
+                        </div>
+                    </div>
+
+                    <!-- DCL -->
+                    <div class="group cursor-pointer" onclick="openInfoModal('DCL')">
+                        <div class="relative bg-purple-50 hover:bg-purple-100 border-2 border-purple-300 p-6 rounded-xl transition-all h-full shadow-sm hover:shadow-md hover:-translate-y-1 group-hover:border-purple-500">
+                             <div class="absolute top-4 right-4 text-purple-300 group-hover:text-purple-500 transition-colors">ℹ️</div>
+                            <div class="text-4xl mb-4">👮</div>
+                            <h3 class="font-bold text-xl text-purple-800 mb-2 pixel-font">DCL</h3>
+                            <p class="text-xs uppercase tracking-wider font-bold text-purple-500 mb-4">Data Control</p>
+                            <p class="text-sm text-slate-700 mb-4 font-bold">"Der Arena-Orden"</p>
+                            <p class="text-sm text-slate-600">Rechte und Zugriffskontrolle verwalten.</p>
+                        </div>
+                    </div>
+
+                    <!-- TCL -->
+                    <div class="group cursor-pointer" onclick="openInfoModal('TCL')">
+                        <div class="relative bg-red-50 hover:bg-red-100 border-2 border-red-300 p-6 rounded-xl transition-all h-full shadow-sm hover:shadow-md hover:-translate-y-1 group-hover:border-red-500">
+                             <div class="absolute top-4 right-4 text-red-300 group-hover:text-red-500 transition-colors">ℹ️</div>
+                            <div class="text-4xl mb-4">💾</div>
+                            <h3 class="font-bold text-xl text-red-800 mb-2 pixel-font">TCL</h3>
+                            <p class="text-xs uppercase tracking-wider font-bold text-red-500 mb-4">Transaction Control</p>
+                            <p class="text-sm text-slate-700 mb-4 font-bold">"Speichern vor Mewtwo"</p>
+                            <p class="text-sm text-slate-600">Transaktionen steuern und Datenkonsistenz sichern.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-12 text-center">
+                    <button onclick="unlockPhase('train')" class="bg-yellow-400 text-slate-900 px-8 py-4 rounded-xl font-bold border-b-8 border-yellow-600 hover:border-yellow-500 hover:bg-yellow-300 active:border-b-0 active:translate-y-2 transition-all shadow-xl pixel-font text-sm md:text-base">
+                        Weiter zur Arena! ▶
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PHASE 2: TRAINING (Drag & Drop) -->
+        <div id="phase-train" class="phase-content">
+            <div class="bg-white rounded-2xl p-6 shadow-xl border-4 border-slate-900">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h2 class="text-xl md:text-2xl font-bold pixel-font text-slate-800">Kampf-Vorbereitung</h2>
+                        <p class="text-sm text-slate-500 font-mono mt-2">Sortiere die SQL-Befehle in die richtigen Boxen!</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                    <!-- Befehls-Pool -->
+                    <div class="md:col-span-4 bg-slate-100 p-4 rounded-xl border-2 border-slate-300">
+                        <h3 class="font-bold text-slate-700 mb-4 pixel-font text-xs">Verfügbare Befehle:</h3>
+                        <div id="command-pool" class="flex flex-wrap gap-2 min-h-[200px]">
+                            <!-- Wird per JS gefüllt -->
+                        </div>
+                    </div>
+
+                    <!-- Zielbereiche -->
+                    <div class="md:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="drop-target bg-blue-50 rounded-xl p-3 border-2 border-blue-200 shadow-inner" data-category="DQL">
+                            <label class="text-xs font-bold text-blue-600 block mb-2 pixel-font">DQL (Query)</label>
+                            <div class="drop-zone rounded-lg bg-white"></div>
+                        </div>
+                        <div class="drop-target bg-green-50 rounded-xl p-3 border-2 border-green-200 shadow-inner" data-category="DML">
+                            <label class="text-xs font-bold text-green-600 block mb-2 pixel-font">DML (Manipulation)</label>
+                            <div class="drop-zone rounded-lg bg-white"></div>
+                        </div>
+                        <div class="drop-target bg-orange-50 rounded-xl p-3 border-2 border-orange-200 shadow-inner" data-category="DDL">
+                            <label class="text-xs font-bold text-orange-600 block mb-2 pixel-font">DDL (Definition)</label>
+                            <div class="drop-zone rounded-lg bg-white"></div>
+                        </div>
+                        <div class="drop-target bg-purple-50 rounded-xl p-3 border-2 border-purple-200 shadow-inner" data-category="DCL">
+                            <label class="text-xs font-bold text-purple-600 block mb-2 pixel-font">DCL (Control)</label>
+                            <div class="drop-zone rounded-lg bg-white"></div>
+                        </div>
+                        <div class="drop-target bg-red-50 rounded-xl p-3 border-2 border-red-200 md:col-span-2 shadow-inner" data-category="TCL">
+                            <label class="text-xs font-bold text-red-600 block mb-2 pixel-font">TCL (Transaction)</label>
+                            <div class="drop-zone rounded-lg bg-white flex flex-wrap gap-2"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="train-feedback" class="mt-6 hidden"></div>
+                <button id="check-train-btn" onclick="checkTraining()" class="mt-6 w-full bg-slate-800 text-white font-bold py-3 rounded-xl border-b-4 border-slate-950 hover:bg-slate-700 active:border-b-0 active:translate-y-1 transition-all pixel-font text-xs">
+                    Überprüfen
+                </button>
+                <button id="next-phase-btn-1" onclick="unlockPhase('apply')" class="mt-4 w-full bg-green-500 text-white font-bold py-3 rounded-xl border-b-4 border-green-700 hover:bg-green-400 active:border-b-0 active:translate-y-1 transition-all hidden pixel-font text-xs shadow-lg animate-pulse">
+                    Training absolviert! Zu den Missionen!
+                </button>
+            </div>
+        </div>
+
+        <!-- PHASE 3: ANWENDEN (Missionen) -->
+        <div id="phase-apply" class="phase-content">
+            <div class="bg-white rounded-2xl p-6 shadow-xl border-4 border-slate-900">
+                <div class="mb-8 bg-red-100 p-4 rounded-xl border-l-8 border-red-500 flex items-center gap-4">
+                    <div class="text-4xl">📡</div>
+                    <div>
+                        <h2 class="text-xl font-bold text-red-900 pixel-font mb-1">Poké-Center Notruf</h2>
+                        <p class="text-red-800 text-sm font-mono">Du bist der Admin des Pokémon Centers. Löse die Probleme der Trainer!</p>
+                    </div>
+                </div>
+
+                <div id="scenario-container" class="max-w-3xl mx-auto space-y-6">
+                    <!-- Scenario Card -->
+                    <div id="current-scenario" class="bg-white border-2 border-slate-200 rounded-xl shadow-lg overflow-hidden relative">
+                        <!-- Red Top Bar -->
+                        <div class="h-4 bg-red-500 w-full border-b-2 border-slate-900"></div>
+                        
+                        <div class="bg-slate-50 px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                            <span class="font-bold text-slate-700 pixel-font text-xs">Mission #<span id="ticket-id">001</span></span>
+                            <span class="text-[10px] bg-yellow-400 text-slate-900 px-2 py-1 rounded border border-slate-900 font-bold pixel-font">WICHTIG</span>
+                        </div>
+                        <div class="p-8">
+                            <div class="flex gap-4 mb-6 items-start">
+                                <div id="quest-giver-icon" class="w-16 h-16 bg-slate-200 rounded-lg border-2 border-slate-400 flex items-center justify-center text-3xl flex-shrink-0">
+                                    👨‍🔬
+                                </div>
+                                <div class="bg-slate-100 p-4 rounded-lg border border-slate-300 relative bubble-left w-full">
+                                    <p id="quest-giver-name" class="text-xs font-bold text-slate-500 uppercase mb-1">Professor Eich</p>
+                                    <p id="scenario-text" class="text-slate-800 font-medium italic font-mono text-sm leading-relaxed">
+                                        "..."
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="border-t-2 border-dashed border-slate-200 pt-6">
+                                <p class="text-xs font-bold text-slate-400 uppercase mb-3 pixel-font">Deine Aktion:</p>
+                                
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                    <div>
+                                        <label class="block text-xs font-bold mb-1 text-slate-500">1. Wähle den Befehl:</label>
+                                        <select id="cmd-select" class="w-full p-3 bg-slate-50 border-2 border-slate-300 rounded-lg font-mono text-sm focus:border-red-500 outline-none transition-colors shadow-sm">
+                                            <option value="">-- Befehl wählen --</option>
+                                            <!-- JS fills this -->
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-bold mb-1 text-slate-500">2. Wähle den Typ (Kategorie):</label>
+                                        <select id="cat-select" class="w-full p-3 bg-slate-50 border-2 border-slate-300 rounded-lg font-mono text-sm focus:border-red-500 outline-none transition-colors shadow-sm">
+                                            <option value="">-- Typ wählen --</option>
+                                            <option value="DQL">DQL (Query)</option>
+                                            <option value="DML">DML (Manipulation)</option>
+                                            <option value="DDL">DDL (Definition)</option>
+                                            <option value="DCL">DCL (Control)</option>
+                                            <option value="TCL">TCL (Transaction)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <button id="btn-solve" onclick="solveScenario()" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-4 rounded-xl border-b-4 border-red-800 active:border-b-0 active:translate-y-1 transition-all pixel-font text-xs shadow-lg">
+                                    Befehl ausführen!
+                                </button>
+                                <button id="btn-next-mission" onclick="nextMission()" class="hidden w-full bg-green-500 hover:bg-green-400 text-white font-bold py-4 rounded-xl border-b-4 border-green-700 active:border-b-0 active:translate-y-1 transition-all pixel-font text-xs shadow-lg animate-pulse">
+                                    Nächste Mission starten ▶
+                                </button>
+                                <p id="scenario-feedback" class="mt-4 text-center text-sm font-bold min-h-[30px] font-mono"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="all-tickets-done" class="hidden text-center py-12">
+                    <div class="text-6xl mb-4">🏆</div>
+                    <h3 class="text-2xl font-bold text-slate-800 mb-2 pixel-font">Alle Missionen erfüllt!</h3>
+                    <p class="text-slate-500 mb-8 font-mono">Die Datenbank ist sicher und effizient.</p>
+                    <button onclick="unlockPhase('cert')" class="bg-yellow-400 text-slate-900 px-8 py-4 rounded-xl font-bold border-b-8 border-yellow-600 hover:bg-yellow-300 active:border-b-0 active:translate-y-2 transition-all pixel-font text-sm">
+                        Ruhmeshalle betreten
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PHASE 4: ABSCHLUSS (Ruhmeshalle) -->
+        <div id="phase-cert" class="phase-content">
+            <div class="max-w-2xl mx-auto bg-slate-900 border-4 border-yellow-500 p-8 rounded-xl shadow-2xl text-center relative overflow-hidden">
+                
+                <!-- Background Pattern -->
+                <div class="absolute inset-0 opacity-10" style="background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 20px 20px;"></div>
+
+                <h2 class="text-3xl md:text-4xl pixel-font text-yellow-400 mb-2 mt-4 relative z-10">Ruhmeshalle</h2>
+                <p class="text-slate-400 mb-8 font-mono text-sm relative z-10">Zertifiziert durch die Pokémon-Liga</p>
+                
+                <div class="bg-slate-800 p-8 rounded-lg border-2 border-slate-700 relative z-10 max-w-md mx-auto">
+                    <div class="w-24 h-24 bg-yellow-400 rounded-full border-4 border-white mx-auto mb-6 flex items-center justify-center shadow-[0_0_20px_rgba(250,204,21,0.5)]">
+                        <span class="text-4xl">🌟</span>
+                    </div>
+                    
+                    <p class="text-white font-mono mb-2">Trainer-ID: <span class="text-yellow-400 font-bold">ADMIN-01</span></p>
+                    <div class="text-2xl font-bold text-white mb-6 border-b-2 border-slate-600 pb-4" id="final-rank">Datenbank-Champion</div>
+                    
+                    <p class="text-slate-300 text-sm leading-relaxed font-mono">
+                        Hat meisterhaftes Wissen über<br>
+                        <span class="text-blue-400">DQL</span>, <span class="text-green-400">DML</span>, <span class="text-orange-400">DDL</span>, <span class="text-purple-400">DCL</span> & <span class="text-red-400">TCL</span><br>
+                        in der MariaDB-Region bewiesen.
+                    </p>
+                </div>
+
+                <div class="mt-8 text-center relative z-10">
+                    <p class="text-xs text-slate-500 font-mono mb-1">Gesamt-Erfahrungspunkte</p>
+                    <p id="final-xp" class="text-3xl font-bold text-green-400 pixel-font">0 XP</p>
+                </div>
+
+                <div class="mt-8 text-xs text-slate-600 font-mono relative z-10">
+                    Signiert: Van-Lang Pham (Liga-Präsident)<br>
+                    ID: <span id="cert-hash">UNKNOWN</span>
+                </div>
+                
+                <button onclick="location.reload()" class="mt-12 text-slate-400 hover:text-white text-xs font-mono underline relative z-10">Neues Spiel starten</button>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="bg-slate-900 text-slate-500 py-6 text-center text-xs font-mono border-t-4 border-red-600">
+        <p>&copy; 2024 PokéSQL Academy - Gotta Query 'Em All!</p>
+    </footer>
+
+    <script>
+        // --- DATA OBJECTS ---
+        const categoryDetails = {
+            DQL: {
+                icon: "🔍",
+                title: "Data Query Language",
+                subtitle: "Die Sprache der Suche",
+                desc: "Die DQL (Datenabfragesprache) wird verwendet, um Daten aus der Datenbank zu holen. Sie ist absolut sicher, da sie keine Daten verändert, sondern nur 'liest'. Wie der Pokédex, der dir Infos anzeigt, aber das Pokémon nicht fängt.",
+                commands: [
+                    { 
+                        name: "SELECT", 
+                        desc: "Wählt Spalten aus einer Tabelle aus.", 
+                        syntax_generic: "SELECT column1, column2, ... FROM table_name WHERE condition;",
+                        syntax_pokemon: "SELECT name, typ FROM pokemon WHERE level > 5;" 
+                    }
+                ]
+            },
+            DML: {
+                icon: "🍃",
+                title: "Data Manipulation Language",
+                subtitle: "Die Sprache der Veränderung",
+                desc: "Die DML (Datenmanipulationssprache) kümmert sich um den Inhalt. Immer wenn du ein Pokémon fängst, trainierst oder freilässt, änderst du den Inhalt der Tabellen. Hier musst du aufpassen!",
+                commands: [
+                    { 
+                        name: "INSERT", 
+                        desc: "Fügt neue Datensätze (Zeilen) hinzu.", 
+                        syntax_generic: "INSERT INTO table_name (column1, column2, ...) VALUES (value1, value2, ...);",
+                        syntax_pokemon: "INSERT INTO team (name, level) VALUES ('Glumanda', 5);" 
+                    },
+                    { 
+                        name: "UPDATE", 
+                        desc: "Ändert bestehende Datensätze.", 
+                        syntax_generic: "UPDATE table_name SET column1 = value1, column2 = value2, ... WHERE condition;",
+                        syntax_pokemon: "UPDATE team SET level = 16 WHERE name = 'Glumanda';" 
+                    },
+                    { 
+                        name: "DELETE", 
+                        desc: "Löscht Datensätze.", 
+                        syntax_generic: "DELETE FROM table_name WHERE condition;",
+                        syntax_pokemon: "DELETE FROM team WHERE name = 'Rattfratz';" 
+                    }
+                ]
+            },
+            DDL: {
+                icon: "🏗️",
+                title: "Data Definition Language",
+                subtitle: "Die Sprache der Struktur",
+                desc: "Die DDL (Datendefinitionssprache) ist für das Grundgerüst zuständig. Du baust damit Tabellen, Datenbanken oder änderst deren Aufbau. Das ist wie das Programmieren des PC-Lagersystems.",
+                commands: [
+                    { 
+                        name: "CREATE TABLE", 
+                        desc: "Erstellt eine neue Tabelle.", 
+                        syntax_generic: "CREATE TABLE table_name (column1 datatype, column2 datatype, ...);",
+                        syntax_pokemon: "CREATE TABLE box1 (id INT, name VARCHAR(50));" 
+                    },
+                    { 
+                        name: "ALTER TABLE", 
+                        desc: "Ändert die Struktur einer Tabelle (z.B. neue Spalte).", 
+                        syntax_generic: "ALTER TABLE table_name ADD column_name datatype;",
+                        syntax_pokemon: "ALTER TABLE box1 ADD COLUMN typ VARCHAR(20);" 
+                    },
+                    { 
+                        name: "DROP TABLE", 
+                        desc: "Löscht eine Tabelle komplett (Vorsicht!).", 
+                        syntax_generic: "DROP TABLE table_name;",
+                        syntax_pokemon: "DROP TABLE box1;" 
+                    },
+                    {
+                        name: "TRUNCATE",
+                        desc: "Leert eine Tabelle komplett, behält aber die Struktur.",
+                        syntax_generic: "TRUNCATE TABLE table_name;",
+                        syntax_pokemon: "TRUNCATE TABLE box1;"
+                    }
+                ]
+            },
+            DCL: {
+                icon: "👮",
+                title: "Data Control Language",
+                subtitle: "Die Sprache der Rechte",
+                desc: "Die DCL (Datenkontrollsprache) regelt, wer was darf. Nicht jeder Trainer darf auf die Admin-Datenbank zugreifen. Du verteilst oder entziehst Rechte.",
+                commands: [
+                    { 
+                        name: "GRANT", 
+                        desc: "Erteilt einem Benutzer Rechte.", 
+                        syntax_generic: "GRANT permission_type ON object_name TO user_name;",
+                        syntax_pokemon: "GRANT SELECT ON pokedex TO 'ash';" 
+                    },
+                    { 
+                        name: "REVOKE", 
+                        desc: "Entzieht einem Benutzer Rechte.", 
+                        syntax_generic: "REVOKE permission_type ON object_name FROM user_name;",
+                        syntax_pokemon: "REVOKE ALL ON pc_system FROM 'team_rocket';" 
+                    }
+                ]
+            },
+            TCL: {
+                icon: "💾",
+                title: "Transaction Control Language",
+                subtitle: "Die Sprache der Sicherheit",
+                desc: "Die TCL (Transaktionskontrollsprache) sorgt dafür, dass mehrere Befehle sicher ausgeführt werden. Wenn beim Tauschen der Strom ausfällt, sorgt TCL dafür, dass kein Pokémon verloren geht.",
+                commands: [
+                    { 
+                        name: "COMMIT", 
+                        desc: "Speichert alle Änderungen einer Transaktion dauerhaft.", 
+                        syntax_generic: "COMMIT;",
+                        syntax_pokemon: "COMMIT;" 
+                    },
+                    { 
+                        name: "ROLLBACK", 
+                        desc: "Macht Änderungen seit der letzten Speicherung rückgängig.", 
+                        syntax_generic: "ROLLBACK;",
+                        syntax_pokemon: "ROLLBACK;" 
+                    }
+                ]
+            }
+        };
+
+        // --- GAME DATA & STATE ---
+        let currentPhase = 'inform';
+        let xp = 0;
+        let seconds = 0;
+        let timerInterval;
+        let currentScenarioIndex = 0;
+
+        const commands = [
+            { id: 1, name: 'SELECT', cat: 'DQL' },
+            { id: 2, name: 'INSERT', cat: 'DML' },
+            { id: 3, name: 'UPDATE', cat: 'DML' },
+            { id: 4, name: 'DELETE', cat: 'DML' },
+            { id: 5, name: 'CREATE TABLE', cat: 'DDL' },
+            { id: 6, name: 'ALTER TABLE', cat: 'DDL' },
+            { id: 7, name: 'DROP TABLE', cat: 'DDL' },
+            { id: 8, name: 'TRUNCATE', cat: 'DDL' },
+            { id: 9, name: 'GRANT', cat: 'DCL' },
+            { id: 10, name: 'REVOKE', cat: 'DCL' },
+            { id: 11, name: 'COMMIT', cat: 'TCL' },
+            { id: 12, name: 'ROLLBACK', cat: 'TCL' },
+            { id: 13, name: 'CREATE USER', cat: 'DDL' }, // Global structure
+            { id: 14, name: 'SHOW TABLES', cat: 'DQL' }  // MariaDB special
+        ];
+
+        const scenarios = [
+            {
+                giver: "Safari-Wärter",
+                icon: "🤠",
+                text: "Howdy! In der Safari-Zone läuft alles anders. Wir brauchen eine komplett eigene Tabelle für unsere Fänge, getrennt vom normalen PC. Kannst du die Struktur für 'safari_zone' bauen?",
+                correctCmd: "CREATE TABLE",
+                correctCat: "DDL",
+                explanation: "Richtig! 'CREATE TABLE safari_zone' erschafft den neuen Speicherbereich (DDL).",
+                fullCommand: "CREATE TABLE safari_zone (id INT, pokemon_name VARCHAR(50), catch_rate INT);"
+            },
+            {
+                giver: "Ash Ketchum",
+                icon: "🧢",
+                text: "Endlich! Mein Glumanda hat sich entwickelt! Bitte ändere seinen Namen in der Datenbank von 'Glumanda' zu 'Glutexo'.",
+                correctCmd: "UPDATE",
+                correctCat: "DML",
+                explanation: "Genau! 'UPDATE team SET name = ...' ändert existierende Daten (DML).",
+                fullCommand: "UPDATE team SET name = 'Glutexo' WHERE name = 'Glumanda';"
+            },
+            {
+                giver: "Officer Rocky",
+                icon: "👮‍♀️",
+                text: "Team Rocket wurde gesichtet! Sie versuchen, sich in unser PC-System zu hacken. Entzieh dem User 'giovanni' sofort alle Rechte!",
+                correctCmd: "REVOKE",
+                correctCat: "DCL",
+                explanation: "Sicher ist sicher! 'REVOKE ALL' entzieht die Rechte (DCL).",
+                fullCommand: "REVOKE ALL PRIVILEGES ON pc_system FROM 'giovanni';"
+            },
+            {
+                giver: "Rocko",
+                icon: "😑",
+                text: "Mist! Ich habe aus Versehen mein Onix freigelassen (gelöscht)! Ich habe die Änderung aber noch nicht bestätigt. Kannst du die Zeit zurückdrehen?",
+                correctCmd: "ROLLBACK",
+                correctCat: "TCL",
+                explanation: "Puh, gerettet! 'ROLLBACK' macht die ungespeicherte Löschung rückgängig (TCL).",
+                fullCommand: "ROLLBACK;"
+            },
+            {
+                giver: "Poké-Fan",
+                icon: "🤓",
+                text: "Ich suche nach einem Pikachu. Kannst du mir eine Liste aller Gebiete geben, wo man Elektro-Pokémon findet? Nur gucken, nichts ändern.",
+                correctCmd: "SELECT",
+                correctCat: "DQL",
+                explanation: "Klar! 'SELECT gebiet FROM locations WHERE typ = Elektro' liest Daten aus (DQL).",
+                fullCommand: "SELECT gebiet FROM locations WHERE typ = 'Elektro';"
+            },
+            // Neue Missionen für SQL Vorteile
+            {
+                giver: "Bill (PC-Erfinder)",
+                icon: "💻",
+                text: "Der Speicher ist voll! Zeig mir alle Pokémon, die Level 1 sind, damit wir sie aussortieren können. Manuell in den Boxen zu suchen dauert viel zu lange!",
+                correctCmd: "SELECT",
+                correctCat: "DQL",
+                explanation: "Genau! DQL (SELECT) hilft uns, aus riesigen Datenmengen sofort das Richtige zu finden. Viel schneller als Suchen von Hand!",
+                fullCommand: "SELECT * FROM box_storage WHERE level = 1;"
+            },
+            {
+                giver: "Schwester Joy",
+                icon: "⚕️",
+                text: "Oh nein! Ein Virus hat die KP aller Pokémon in Box 5 auf 0 gesetzt. Wir müssen alle 30 Pokémon gleichzeitig heilen (auf 100 setzen), nicht jedes einzeln!",
+                correctCmd: "UPDATE",
+                correctCat: "DML",
+                explanation: "Perfekt! DML (UPDATE) erlaubt Massenverarbeitung. Ein Befehl ändert Tausende Datensätze. Das ist echte Automatisierung.",
+                fullCommand: "UPDATE storage_system SET hp = 100 WHERE box_id = 5;"
+            },
+            {
+                giver: "Officer Rocky",
+                icon: "👮‍♀️",
+                text: "Wir haben einen neuen Assistenten. Er soll die Bestandslisten prüfen dürfen, aber auf keinen Fall Pokémon freilassen oder Daten löschen können!",
+                correctCmd: "GRANT",
+                correctCat: "DCL",
+                explanation: "Sicher ist sicher! Mit DCL (GRANT) steuern wir genau, wer was darf. Er darf lesen (SELECT), aber nicht schreiben. Das ist Datenschutz.",
+                fullCommand: "GRANT SELECT ON inventory TO 'assistant';"
+            }
+        ];
+
+        // --- MODAL LOGIC ---
+        function openInfoModal(cat) {
+            console.log("Opening modal for:", cat); // Debugging
+            if (!categoryDetails) {
+                console.error("categoryDetails is undefined!");
+                return;
+            }
+            const data = categoryDetails[cat];
+            if(!data) {
+                console.error("No data found for category:", cat);
+                return;
+            }
+
+            document.getElementById('modal-icon').innerText = data.icon;
+            document.getElementById('modal-title').innerText = data.title;
+            document.getElementById('modal-subtitle').innerText = data.subtitle;
+            document.getElementById('modal-desc').innerText = data.desc;
+
+            const cmdContainer = document.getElementById('modal-commands');
+            cmdContainer.innerHTML = ''; // Clear previous
+
+            if (data.commands) {
+                data.commands.forEach(cmd => {
+                    const div = document.createElement('div');
+                    div.className = "bg-slate-50 p-4 rounded-lg border border-slate-200 mb-4 shadow-sm";
+                    div.innerHTML = `
+                        <div class="flex justify-between items-center mb-3 border-b border-slate-200 pb-2">
+                            <span class="font-bold font-mono text-lg text-blue-700">${cmd.name}</span>
+                            <span class="text-xs text-slate-500 italic bg-white px-2 py-1 rounded border border-slate-100">${cmd.desc}</span>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <p class="text-[10px] uppercase font-bold text-slate-400 mb-1">Allgemeine Syntax</p>
+                            <div class="bg-slate-200 text-slate-700 p-2 rounded text-xs font-mono border border-slate-300 overflow-x-auto">
+                                ${cmd.syntax_generic || 'N/A'}
+                            </div>
+                        </div>
+
+                        <div>
+                            <p class="text-[10px] uppercase font-bold text-green-600 mb-1">Pokémon Beispiel</p>
+                            <div class="bg-slate-800 text-green-400 p-2 rounded text-xs font-mono border-l-4 border-green-500 overflow-x-auto shadow-inner">
+                                ${cmd.syntax_pokemon || 'N/A'}
+                            </div>
+                        </div>
+                    `;
+                    cmdContainer.appendChild(div);
+                });
+            }
+
+            const modal = document.getElementById('info-modal');
+            const modalContent = modal.querySelector('.modal-container');
+            
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            document.body.classList.add('modal-active');
+            
+            // Animation reset
+            modalContent.classList.remove('scale-95');
+            modalContent.classList.add('scale-100');
+        }
+
+        // Make globally available to ensure HTML onclick attribute finds it
+        window.openInfoModal = openInfoModal;
+
+        function closeModal() {
+            const modal = document.getElementById('info-modal');
+            const modalContent = modal.querySelector('.modal-container');
+
+            modal.classList.add('opacity-0', 'pointer-events-none');
+            document.body.classList.remove('modal-active');
+            
+            // Animation reset
+            modalContent.classList.remove('scale-100');
+            modalContent.classList.add('scale-95');
+        }
+
+        // Close on ESC
+        document.onkeydown = function(evt) {
+            evt = evt || window.event;
+            if (evt.keyCode == 27) {
+                closeModal();
+            }
+        };
+
+        // Close on overlay click
+        document.querySelector('.modal-overlay').addEventListener('click', closeModal);
+
+
+        // --- INIT & NAVIGATION ---
+        function init() {
+            startTimer();
+            setupDragAndDrop();
+            loadScenario();
+            populateSelects();
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                seconds++;
+                const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+                const secs = (seconds % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function switchPhase(phaseId) {
+            document.querySelectorAll('.phase-content').forEach(el => el.classList.remove('active'));
+            document.getElementById(`phase-${phaseId}`).classList.add('active');
+            
+            // Update Nav Styles
+            document.querySelectorAll('.phase-nav').forEach(btn => {
+                btn.classList.remove('bg-yellow-400', 'text-slate-900', 'hover:scale-105');
+                btn.classList.add('bg-slate-700', 'text-slate-400');
+            });
+            const activeBtn = document.getElementById(`nav-${phaseId}`);
+            activeBtn.classList.remove('bg-slate-700', 'text-slate-400', 'cursor-not-allowed');
+            activeBtn.classList.add('bg-yellow-400', 'text-slate-900', 'hover:scale-105');
+            activeBtn.disabled = false;
+        }
+
+        function unlockPhase(phaseId) {
+            const btn = document.getElementById(`nav-${phaseId}`);
+            btn.disabled = false;
+            btn.classList.remove('cursor-not-allowed');
+            // Flash effect
+            btn.classList.add('animate-bounce');
+            setTimeout(() => btn.classList.remove('animate-bounce'), 1000);
+            
+            addXP(100);
+            switchPhase(phaseId);
+            if(phaseId === 'cert') generateCertificate();
+        }
+
+        function addXP(amount) {
+            xp += amount;
+            const el = document.getElementById('score-display');
+            el.innerText = `XP: ${xp}`;
+            el.classList.add('text-green-400', 'scale-110');
+            setTimeout(() => el.classList.remove('text-green-400', 'scale-110'), 200);
+        }
+
+        // --- DRAG & DROP LOGIC ---
+        function setupDragAndDrop() {
+            const pool = document.getElementById('command-pool');
+            const shuffled = [...commands].sort(() => Math.random() - 0.5);
+            
+            shuffled.forEach(cmd => {
+                const el = document.createElement('div');
+                el.className = 'command-chip bg-white border-b-4 border-slate-300 px-3 py-2 rounded-lg font-mono text-xs font-bold hover:border-blue-400 text-slate-700 active:border-b-0 active:translate-y-1';
+                el.textContent = cmd.name;
+                el.draggable = true;
+                el.dataset.id = cmd.id;
+                el.id = `cmd-${cmd.id}`;
+                el.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', e.target.id);
+                    e.target.classList.add('opacity-50');
+                });
+                el.addEventListener('dragend', (e) => {
+                    e.target.classList.remove('opacity-50');
+                });
+                pool.appendChild(el);
+            });
+
+            const zones = document.querySelectorAll('.drop-zone');
+            zones.forEach(zone => {
+                zone.addEventListener('dragover', e => {
+                    e.preventDefault();
+                    zone.closest('.drop-target').querySelector('.drop-zone').classList.add('active');
+                });
+                zone.addEventListener('dragleave', () => {
+                    zone.closest('.drop-target').querySelector('.drop-zone').classList.remove('active');
+                });
+                zone.addEventListener('drop', e => {
+                    e.preventDefault();
+                    zone.classList.remove('active');
+                    const id = e.dataTransfer.getData('text/plain');
+                    if(id) {
+                        const draggableElement = document.getElementById(id);
+                        zone.appendChild(draggableElement);
+                    }
+                });
+            });
+            
+            // Allow returning to pool
+            pool.addEventListener('dragover', e => e.preventDefault());
+            pool.addEventListener('drop', e => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData('text/plain');
+                if(id) pool.appendChild(document.getElementById(id));
+            });
+        }
+
+        function checkTraining() {
+            let correctCount = 0;
+            const targets = document.querySelectorAll('.drop-target');
+            const feedback = document.getElementById('train-feedback');
+            let isPerfect = true;
+            
+            targets.forEach(target => {
+                const cat = target.dataset.category;
+                const chips = target.querySelectorAll('.command-chip');
+                
+                chips.forEach(chip => {
+                    const cmd = commands.find(c => c.id == chip.dataset.id);
+                    if (cmd.cat === cat) {
+                        chip.classList.remove('border-red-500', 'bg-red-50', 'border-slate-300');
+                        chip.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                        correctCount++;
+                    } else {
+                        chip.classList.remove('border-green-500', 'bg-green-100', 'border-slate-300');
+                        chip.classList.add('border-red-500', 'bg-red-100', 'text-red-800');
+                        isPerfect = false;
+                    }
+                });
+            });
+
+            feedback.classList.remove('hidden');
+            if (correctCount === commands.length && isPerfect) {
+                feedback.className = 'mt-4 p-4 rounded-xl bg-green-100 text-green-900 font-bold text-center border-2 border-green-500 font-mono text-sm';
+                feedback.innerHTML = "🌟 Exzellent! Du beherrschst die Befehle!";
+                document.getElementById('check-train-btn').classList.add('hidden');
+                document.getElementById('next-phase-btn-1').classList.remove('hidden');
+                addXP(150);
+            } else {
+                feedback.className = 'mt-4 p-4 rounded-xl bg-red-100 text-red-900 font-bold text-center border-2 border-red-500 font-mono text-sm';
+                feedback.textContent = `Das war noch nicht ganz effektiv. ${correctCount} von ${commands.length} korrekt. Prüfe die Roten!`;
+            }
+        }
+
+        // --- SCENARIO LOGIC ---
+        function populateSelects() {
+            const select = document.getElementById('cmd-select');
+            const uniqueCmds = [...new Set(commands.map(c => c.name))].sort();
+            uniqueCmds.forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                select.appendChild(opt);
+            });
+        }
+
+        function loadScenario() {
+            // Reset state
+            document.getElementById('btn-solve').classList.remove('hidden');
+            document.getElementById('btn-next-mission').classList.add('hidden');
+            
+            if (currentScenarioIndex >= scenarios.length) {
+                document.getElementById('current-scenario').classList.add('hidden');
+                document.getElementById('all-tickets-done').classList.remove('hidden');
+                return;
+            }
+            
+            const scene = scenarios[currentScenarioIndex];
+            document.getElementById('ticket-id').innerText = (currentScenarioIndex + 1).toString().padStart(3, '0');
+            document.getElementById('quest-giver-name').innerText = scene.giver;
+            document.getElementById('quest-giver-icon').innerText = scene.icon;
+            document.getElementById('scenario-text').innerText = `"${scene.text}"`;
+            
+            // Reset inputs
+            document.getElementById('cmd-select').value = "";
+            document.getElementById('cat-select').value = "";
+            document.getElementById('scenario-feedback').innerText = "";
+            document.getElementById('scenario-feedback').className = "mt-4 text-center text-sm font-bold min-h-[30px] font-mono";
+        }
+
+        function solveScenario() {
+            const scene = scenarios[currentScenarioIndex];
+            const userCmd = document.getElementById('cmd-select').value;
+            const userCat = document.getElementById('cat-select').value;
+            const feedbackEl = document.getElementById('scenario-feedback');
+
+            if (userCmd === scene.correctCmd && userCat === scene.correctCat) {
+                feedbackEl.className = "mt-4 text-center text-sm font-bold text-green-700 bg-green-100 p-3 rounded border-2 border-green-500";
+                
+                // ADDED: Include fullCommand in feedback
+                feedbackEl.innerHTML = `✅ Sehr effektiv! ${scene.explanation}<br><br><span class="block bg-slate-800 text-green-400 p-2 rounded font-mono text-xs mt-2">${scene.fullCommand}</span>`;
+                
+                addXP(100);
+                
+                // Switch buttons
+                document.getElementById('btn-solve').classList.add('hidden');
+                document.getElementById('btn-next-mission').classList.remove('hidden');
+                
+                // No timeout anymore - manual navigation via button
+            } else {
+                feedbackEl.className = "mt-4 text-center text-sm font-bold text-red-700 bg-red-100 p-3 rounded border-2 border-red-500";
+                feedbackEl.innerText = "❌ Die Attacke ging daneben! Denk an Professor Eichs Lektionen.";
+                addXP(-10);
+            }
+        }
+
+        function nextMission() {
+            currentScenarioIndex++;
+            loadScenario();
+        }
+
+        function generateCertificate() {
+            clearInterval(timerInterval);
+            document.getElementById('final-xp').innerText = xp + " XP";
+            document.getElementById('cert-hash').innerText = "PKMN-" + Math.random().toString(36).substring(7).toUpperCase();
+            
+            let rank = "Karpador-Trainer";
+            if(xp > 200) rank = "Arena-Leiter";
+            if(xp > 400) rank = "Top-Vier Mitglied";
+            if(xp > 550) rank = "Datenbank-Champ";
+            
+            document.getElementById('final-rank').innerText = rank;
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
