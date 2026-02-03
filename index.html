@@ -20,8 +20,9 @@
         .drop-zone { min-height: 100px; transition: all 0.2s; border: 3px dashed #cbd5e1; }
         .drop-zone.active { border-color: #ef4444; background-color: #fef2f2; transform: scale(1.02); }
         
-        .command-chip { cursor: grab; user-select: none; transition: all 0.2s; }
+        .command-chip { cursor: grab; user-select: none; transition: all 0.2s; touch-action: none; }
         .command-chip:active { cursor: grabbing; transform: scale(0.95); }
+        .command-chip.dragging { position: fixed; z-index: 1000; pointer-events: none; opacity: 0.9; transform: scale(1.05); box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
         
         /* Modal Animation */
         .modal {
@@ -739,7 +740,12 @@
             setTimeout(() => el.classList.remove('text-green-400', 'scale-110'), 200);
         }
 
-        // --- DRAG & DROP LOGIC ---
+        // --- DRAG & DROP LOGIC (mit Touch-Support für Tablets) ---
+        let draggedElement = null;
+        let touchOffsetX = 0;
+        let touchOffsetY = 0;
+        let originalParent = null;
+        
         function setupDragAndDrop() {
             const pool = document.getElementById('command-pool');
             const shuffled = [...commands].sort(() => Math.random() - 0.5);
@@ -751,6 +757,8 @@
                 el.draggable = true;
                 el.dataset.id = cmd.id;
                 el.id = `cmd-${cmd.id}`;
+                
+                // Desktop Drag Events
                 el.addEventListener('dragstart', (e) => {
                     e.dataTransfer.setData('text/plain', e.target.id);
                     e.target.classList.add('opacity-50');
@@ -758,6 +766,12 @@
                 el.addEventListener('dragend', (e) => {
                     e.target.classList.remove('opacity-50');
                 });
+                
+                // Touch Events für Tablets
+                el.addEventListener('touchstart', handleTouchStart, { passive: false });
+                el.addEventListener('touchmove', handleTouchMove, { passive: false });
+                el.addEventListener('touchend', handleTouchEnd, { passive: false });
+                
                 pool.appendChild(el);
             });
 
@@ -788,6 +802,96 @@
                 const id = e.dataTransfer.getData('text/plain');
                 if(id) pool.appendChild(document.getElementById(id));
             });
+        }
+        
+        // Touch-Handler Funktionen
+        function handleTouchStart(e) {
+            if (e.target.classList.contains('command-chip')) {
+                e.preventDefault();
+                draggedElement = e.target;
+                originalParent = draggedElement.parentElement;
+                
+                const touch = e.touches[0];
+                const rect = draggedElement.getBoundingClientRect();
+                touchOffsetX = touch.clientX - rect.left;
+                touchOffsetY = touch.clientY - rect.top;
+                
+                // Clone für visuelles Feedback
+                draggedElement.classList.add('dragging');
+                draggedElement.style.width = rect.width + 'px';
+                draggedElement.style.left = (touch.clientX - touchOffsetX) + 'px';
+                draggedElement.style.top = (touch.clientY - touchOffsetY) + 'px';
+                document.body.appendChild(draggedElement);
+            }
+        }
+        
+        function handleTouchMove(e) {
+            if (!draggedElement) return;
+            e.preventDefault();
+            
+            const touch = e.touches[0];
+            draggedElement.style.left = (touch.clientX - touchOffsetX) + 'px';
+            draggedElement.style.top = (touch.clientY - touchOffsetY) + 'px';
+            
+            // Highlight aktive Drop-Zone
+            const dropZones = document.querySelectorAll('.drop-zone');
+            const pool = document.getElementById('command-pool');
+            
+            dropZones.forEach(zone => zone.classList.remove('active'));
+            
+            const elementBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+            if (elementBelow) {
+                const dropZone = elementBelow.closest('.drop-zone');
+                if (dropZone) {
+                    dropZone.classList.add('active');
+                }
+            }
+        }
+        
+        function handleTouchEnd(e) {
+            if (!draggedElement) return;
+            e.preventDefault();
+            
+            const touch = e.changedTouches[0];
+            const dropZones = document.querySelectorAll('.drop-zone');
+            const pool = document.getElementById('command-pool');
+            
+            // Reset Styling
+            draggedElement.classList.remove('dragging');
+            draggedElement.style.position = '';
+            draggedElement.style.left = '';
+            draggedElement.style.top = '';
+            draggedElement.style.width = '';
+            draggedElement.style.zIndex = '';
+            
+            // Finde Drop-Ziel
+            const elementBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+            let dropped = false;
+            
+            if (elementBelow) {
+                const dropZone = elementBelow.closest('.drop-zone');
+                const poolTarget = elementBelow.closest('#command-pool');
+                
+                if (dropZone) {
+                    dropZone.appendChild(draggedElement);
+                    dropZone.classList.remove('active');
+                    dropped = true;
+                } else if (poolTarget) {
+                    pool.appendChild(draggedElement);
+                    dropped = true;
+                }
+            }
+            
+            // Falls nicht gedroppt, zurück zum Original-Parent
+            if (!dropped) {
+                originalParent.appendChild(draggedElement);
+            }
+            
+            // Alle Drop-Zones deaktivieren
+            dropZones.forEach(zone => zone.classList.remove('active'));
+            
+            draggedElement = null;
+            originalParent = null;
         }
 
         function checkTraining() {
